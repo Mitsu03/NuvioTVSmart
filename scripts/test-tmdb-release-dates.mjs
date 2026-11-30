@@ -21,7 +21,9 @@ test("TMDB air dates can correct an addon date without changing episode text or 
       }
     },
     isSeriesDetailMeta: () => true,
-    mergeGenreLists: (genres) => genres
+    mergeGenreLists: (genres) => genres,
+    addonEpisodeAirDates: () => [],
+    withResolvedTrailerSource: (source) => source
   };
   const source = await readFile(
     new URL("../js/ui/screens/detail/metaDetailsScreenMethods-06-enrich-meta.js", import.meta.url),
@@ -29,6 +31,8 @@ test("TMDB air dates can correct an addon date without changing episode text or 
   );
   const script = source
     .replace(/^import \* as internals from [^;]+;/m, "const internals = fixtures;")
+    // Named imports come from the fixtures too; the vm script cannot load modules.
+    .replace(/^import (\{[^}]+\}) from [^;]+;/gm, "const $1 = fixtures;")
     .replace(
       "export function createMetaDetailsScreenMethods06()",
       "function createMetaDetailsScreenMethods06()"
