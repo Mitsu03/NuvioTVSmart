@@ -100,6 +100,41 @@ export function buildCatalogDisableKey(addonBaseUrl, type, catalogId, catalogNam
   return `${addonBaseUrl}_${type}_${catalogId}_${catalogName}`;
 }
 
+// Home requests only the catalogs it will show, in the saved Home order, so a
+// disabled row never costs a request and never takes a first-batch slot from
+// a visible row. Disabled checks match sortAndFilterRows: either key counts.
+export function selectHomeCatalogDescriptorsToLoad(descriptors = [], homeCatalogPrefs = {}) {
+  const disabledKeys = new Set(
+    Array.isArray(homeCatalogPrefs?.disabled) ? homeCatalogPrefs.disabled : []
+  );
+  const orderIndex = new Map();
+  (Array.isArray(homeCatalogPrefs?.order) ? homeCatalogPrefs.order : []).forEach((key, index) => {
+    if (!orderIndex.has(key)) {
+      orderIndex.set(key, index);
+    }
+  });
+  const unordered = Number.MAX_SAFE_INTEGER;
+  return (Array.isArray(descriptors) ? descriptors : [])
+    .map((descriptor, position) => ({
+      descriptor,
+      position,
+      orderKey: buildCatalogOrderKey(descriptor?.addonId, descriptor?.type, descriptor?.catalogId),
+      disableKey: buildCatalogDisableKey(
+        descriptor?.addonBaseUrl,
+        descriptor?.type,
+        descriptor?.catalogId,
+        descriptor?.catalogName
+      )
+    }))
+    .filter((entry) => !disabledKeys.has(entry.orderKey) && !disabledKeys.has(entry.disableKey))
+    .map((entry) => ({
+      ...entry,
+      rank: orderIndex.has(entry.orderKey) ? orderIndex.get(entry.orderKey) : unordered
+    }))
+    .sort((left, right) => left.rank - right.rank || left.position - right.position)
+    .map((entry) => entry.descriptor);
+}
+
 export function buildCollectionOrderKey(collectionId) {
   const id = String(collectionId || "").trim();
   return id ? `collection_${id}` : "";
@@ -199,6 +234,7 @@ export function buildOrderedHomeCatalogItems(
           catalogName: customTitleForKey(customTitles, key) || catalog.name,
           originalCatalogName: catalog.name,
           type: catalog.apiType,
+          isPinnedToTop: false,
           isDisabled: false
         });
       });
@@ -223,33 +259,37 @@ export function buildOrderedHomeCatalogItems(
       type: "collection",
       isCollection: true,
       collectionId: collection.id,
+      isPinnedToTop: Boolean(collection?.pinToTop),
       isDisabled: false
     });
   });
 
-  const entryByKey = new Map(defaultEntries.map((entry) => [entry.key, entry]));
-  const defaultOrderKeys = defaultEntries.map((entry) => entry.key);
+  // Pinned collections always sit above the rest and cannot be moved, matching
+  // Android and the Home row builder.
+  const pinnedEntries = defaultEntries.filter((entry) => entry.isPinnedToTop);
+  const unpinnedEntries = defaultEntries.filter((entry) => !entry.isPinnedToTop);
+  const entryByKey = new Map(unpinnedEntries.map((entry) => [entry.key, entry]));
+  const defaultOrderKeys = unpinnedEntries.map((entry) => entry.key);
   const savedValid = (savedOrderKeys || []).filter(
     (key, index, array) => array.indexOf(key) === index && entryByKey.has(key)
   );
   const savedSet = new Set(savedValid);
-  const effectiveOrder = [...savedValid, ...defaultOrderKeys.filter((key) => !savedSet.has(key))];
+  const unpinnedOrder = [...savedValid, ...defaultOrderKeys.filter((key) => !savedSet.has(key))];
+  const effectiveOrder = [...pinnedEntries, ...unpinnedOrder.map((key) => entryByKey.get(key))];
+  const firstUnpinnedIndex = pinnedEntries.length;
 
   function isEntryDisabled(entry) {
     return disabledSet.has(entry.disableKey) || disabledSet.has(entry.key);
   }
 
-  return effectiveOrder
-    .map((key) => entryByKey.get(key))
-    .filter(Boolean)
-    .map((entry, index, array) => ({
-      ...entry,
-      disableKey:
-        disabledSet.has(entry.key) && !disabledSet.has(entry.disableKey)
-          ? entry.key
-          : entry.disableKey,
-      isDisabled: isEntryDisabled(entry),
-      canMoveUp: index > 0,
-      canMoveDown: index < array.length - 1
-    }));
+  return effectiveOrder.filter(Boolean).map((entry, index, array) => ({
+    ...entry,
+    disableKey:
+      disabledSet.has(entry.key) && !disabledSet.has(entry.disableKey)
+        ? entry.key
+        : entry.disableKey,
+    isDisabled: isEntryDisabled(entry),
+    canMoveUp: entry.isPinnedToTop ? false : index > firstUnpinnedIndex,
+    canMoveDown: entry.isPinnedToTop ? false : index < array.length - 1
+  }));
 }

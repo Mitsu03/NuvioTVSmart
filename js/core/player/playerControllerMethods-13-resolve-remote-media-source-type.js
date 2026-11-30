@@ -1,10 +1,17 @@
 import { createStreamRedirectReporter } from "./streamRedirect.js";
 import { applyAdaptiveRequestHeaders } from "./adaptiveRequestHeaders.js";
+import { createClearKeyPlaylistLoader } from "./clearKeyEme.js";
 /* eslint-disable no-unused-vars */
 import * as internals from "./playerController.js";
 
 const HLS_MAX_NETWORK_RECOVERY_ATTEMPTS = 2;
 const HLS_NETWORK_RECOVERY_DELAY_MS = 1500;
+// Samsung reports an audio track it cannot decode as a SourceBuffer error (for
+// example MP3 in HLS) and hls.js keeps resetting the pipeline without a fatal
+// event, so the engine ladder below never runs (#1614). The reset sequence
+// differs between hls.js releases, so count every media error until playback
+// presents its first frame instead of matching one specific detail.
+const HLS_MAX_STARTUP_MEDIA_FAILURES = 3;
 
 export function createPlayerControllerMethods13() {
   const {
@@ -14,7 +21,8 @@ export function createPlayerControllerMethods13() {
     isTerminalHlsHttpStatus,
     WEBOS_LIVE_INITIAL_MANIFEST_SIZE,
     HLS_MAX_BUFFER_SECONDS,
-    HLS_BACK_BUFFER_SECONDS
+    HLS_BACK_BUFFER_SECONDS,
+    TRANSIENT_HLS_BUFFER_ERROR_DETAILS
   } = internals;
 
   return {
@@ -37,6 +45,8 @@ export function createPlayerControllerMethods13() {
       const forwardedHeaders = this.normalizePlaybackHeaders(requestHeaders);
       const isWebOs = Platform.isWebOS();
       const isLivePlayback = this.isLivePlaybackItemType();
+      const Hls = hlsJsEngine.getConstructor();
+      const clearKeyLoader = this.currentClearKeys && Hls ? createClearKeyPlaylistLoader(Hls) : null;
       return {
         autoStartLoad: false,
         enableWorker: !isWebOs,
@@ -80,7 +90,10 @@ export function createPlayerControllerMethods13() {
             ...initParams,
             headers
           });
-        }
+        },
+        // The ClearKey pairs are already in the CDM: skip the key tag hls.js
+        // would otherwise download (see createClearKeyPlaylistLoader).
+        ...(clearKeyLoader ? { loader: clearKeyLoader } : {})
       };
     },
     playWithHlsJs(url, requestHeaders = {}, playToken = null) {
@@ -105,6 +118,7 @@ export function createPlayerControllerMethods13() {
       this.playbackEngine = "hls.js";
       let networkRecoveryAttempts = 0;
       let mediaRecoveryAttempts = 0;
+      let startupMediaFailures = 0;
 
       const emitFatalHlsNetworkError = (data = {}, responseCode = 0) => {
         this.lastPlaybackErrorCode = 2;
@@ -116,6 +130,27 @@ export function createPlayerControllerMethods13() {
           hlsErrorDetails: String(data.details || ""),
           hlsResponseCode: Number(responseCode) || null
         });
+      };
+
+      const emitFatalHlsMediaError = (data = {}) => {
+        this.lastPlaybackErrorCode = 3;
+        this.teardownHlsInstance();
+        this.emitVideoEvent("error", {
+          playbackEngine: "hls.js",
+          mediaErrorCode: 3,
+          hlsErrorType: String(data.type || ""),
+          hlsErrorDetails: String(data.details || "")
+        });
+      };
+
+      // Android fails a start that never reaches the first frame; do the same
+      // instead of waiting for a pipeline that keeps erroring.
+      const hasPresentedPlayback = () => {
+        const video = this.video;
+        if (!video) {
+          return false;
+        }
+        return Number(video.currentTime || 0) > 0 || Number(video.readyState || 0) >= 3;
       };
 
       hls.on(Hls.Events.ERROR, (_, data = {}) => {
@@ -133,6 +168,22 @@ export function createPlayerControllerMethods13() {
           // ladder to expire.
           if (responseCode === 416 && data.type === Hls.ErrorTypes.NETWORK_ERROR) {
             emitFatalHlsNetworkError(data, responseCode);
+            return;
+          }
+          // A pipeline that keeps failing before playback presents its first
+          // frame cannot decode the stream on this TV. hls.js retries it without
+          // ever going fatal, which leaves the player frozen on the loading
+          // screen; surface it so the engine ladder (AVPlay on Tizen) runs.
+          if (
+            data.type === Hls.ErrorTypes.MEDIA_ERROR &&
+            !TRANSIENT_HLS_BUFFER_ERROR_DETAILS.has(String(data.details || "")) &&
+            !hasPresentedPlayback()
+          ) {
+            startupMediaFailures += 1;
+            if (startupMediaFailures >= HLS_MAX_STARTUP_MEDIA_FAILURES) {
+              emitFatalHlsMediaError(data);
+              return;
+            }
           }
           return;
         }
@@ -162,14 +213,7 @@ export function createPlayerControllerMethods13() {
         }
         if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
           if (mediaRecoveryAttempts >= 1) {
-            this.lastPlaybackErrorCode = 3;
-            this.teardownHlsInstance();
-            this.emitVideoEvent("error", {
-              playbackEngine: "hls.js",
-              mediaErrorCode: 3,
-              hlsErrorType: String(data.type || ""),
-              hlsErrorDetails: String(data.details || "")
-            });
+            emitFatalHlsMediaError(data);
             return;
           }
           try {
@@ -193,6 +237,7 @@ export function createPlayerControllerMethods13() {
       // Android resets its retry budget once playback progresses again.
       hls.on(Hls.Events.FRAG_BUFFERED, () => {
         networkRecoveryAttempts = 0;
+        startupMediaFailures = 0;
       });
 
       hls.on(Hls.Events.MEDIA_ATTACHED, () => {
@@ -300,6 +345,13 @@ export function createPlayerControllerMethods13() {
             scheduling: {
               scheduleWhilePaused: false
             },
+            ...(this.currentClearKeys
+              ? {
+                  // Our ClearKey CDM decrypts the samples; dash.js must not react
+                  // to the media's `encrypted` event with a key system of its own.
+                  protection: { ignoreEmeEncryptedEvent: true }
+                }
+              : {}),
             liveCatchup: {
               enabled: false
             }
@@ -310,6 +362,18 @@ export function createPlayerControllerMethods13() {
           player.addRequestInterceptor((request) => applyAdaptiveRequestHeaders(request, forwardedHeaders, url));
         }
         const reportRedirect = createStreamRedirectReporter(this, url, playToken);
+        if (this.currentClearKeys) {
+          // The MPD advertises Widevine/PlayReady for the same CENC samples. Our
+          // ClearKey CDM decrypts them; without this dash.js would create a
+          // session for that key system and request its license (on LG an
+          // invalid endpoint that times out). Treat the stream as plain MSE.
+          player.addResponseInterceptor((response) => {
+            if (typeof response?.data === "string" && response.data.includes("<MPD")) {
+              response.data = response.data.replace(/<ContentProtection\b[^>]*\/>|<ContentProtection\b[\s\S]*?<\/ContentProtection>/g, "");
+            }
+            return Promise.resolve(response);
+          });
+        }
         player.addResponseInterceptor((response) => {
           if (response.request?.url === url && response.status >= 200 && response.status < 300) {
             reportRedirect(response.url);
@@ -363,6 +427,7 @@ export function createPlayerControllerMethods13() {
         console.warn("DASH source attach failed", error);
         try {
           player?.reset?.();
+          player?.destroy?.();
         } catch (_) {
           // Ignore reset failures on partial init.
         }

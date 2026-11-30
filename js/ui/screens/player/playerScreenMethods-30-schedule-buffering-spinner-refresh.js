@@ -165,6 +165,9 @@ export function createPlayerScreenMethods30() {
       if (!this.startupAudioGateActive) {
         return false;
       }
+      // Like a pending webOS selection, a Tizen DTS/TrueHD conversion keeps the
+      // gate (and the logo) until the converted track is ready to play.
+      const pendingAudioSelection = Boolean(this.pendingWebOsAudioSelection || PlayerController.isTizenDtsAudioPreparing?.());
       const readyState =
         typeof PlayerController.getPlaybackReadyState === "function"
           ? Number(PlayerController.getPlaybackReadyState() || 0)
@@ -175,7 +178,7 @@ export function createPlayerScreenMethods30() {
         canReleasePlayingNativeStartupAudioGate({
           allowNativePlayback: this.startupAudioGateAllowsNativePlayback,
           hasPresentedPlaybackFrame: this.hasPresentedPlaybackFrame,
-          pendingAudioSelection: Boolean(this.pendingWebOsAudioSelection),
+          pendingAudioSelection,
           readyState
         })
       ) {
@@ -193,19 +196,26 @@ export function createPlayerScreenMethods30() {
           }
           this.applyStartupAudioFallback();
         }
-        return Boolean(this.startupAudioPreferenceApplied) && !this.pendingWebOsAudioSelection;
+        return Boolean(this.startupAudioPreferenceApplied) && !pendingAudioSelection;
       }
-      if (gateDeadlineExpired && !this.pendingWebOsAudioSelection) {
+      if (gateDeadlineExpired && !pendingAudioSelection) {
         if (!this.startupAudioPreferenceApplied) {
           this.applyStartupAudioFallback();
         }
         return Boolean(this.startupAudioPreferenceApplied) && Number.isFinite(readyState) && readyState >= 2;
       }
       if (this.pendingPlaybackRestore) {
-        return false;
+        // Tizen AVPlay queues the startup play() after the resume seek callback
+        // (startPreparedAvPlayPlayback), so the restore must not hold the gate:
+        // a firmware whose clock only moves during playback, or a source that
+        // cannot seek, would keep the gate closed forever and playback would
+        // never start. Every other engine keeps waiting for the seek.
+        if (!this.isTizenAvPlaySeekActive()) {
+          return false;
+        }
       }
       const audioPreferenceSettled =
-        !this.pendingWebOsAudioSelection &&
+        !pendingAudioSelection &&
         (Boolean(this.startupAudioPreferenceApplied) ||
           (!Environment.isWebOS() && !this.startupAudioPreferenceApplying && !this.hasAudioTracksAvailable()));
       return audioPreferenceSettled && Number.isFinite(readyState) && readyState >= 3;
