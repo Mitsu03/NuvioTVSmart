@@ -20,6 +20,7 @@ export function createPlayerScreenMethods73() {
       } catch (error) {
         console.warn("[party] leaving playback failed", error);
       }
+      this.closePartyModalDialog?.();
       this.unbindParty();
       this.partyPanelVisible = false;
       try {
@@ -224,6 +225,20 @@ export function createPlayerScreenMethods73() {
         } catch (_) {}
         this.uiRefs = null;
         this.lastUiTickState = null;
+        this.hdrPlaybackSourceKey = "";
+        this.hdrPlaybackSourceUrl = "";
+        this.hdrPlaybackKey = "";
+        this.hdrPlaybackFirstCheckedAt = 0;
+        this.hdrPlaybackCheckedAt = 0;
+        this.currentPlaybackIsHdr = undefined;
+        this.hdrPresentationSignature = "";
+        if (typeof this.clearPlayerBackNavigationGuard === "function") {
+          this.clearPlayerBackNavigationGuard();
+        } else {
+          this.playerBackNavigationInProgress = false;
+          this.playerFallbackNavigationInFlight = false;
+        }
+        this.playerHiddenExitPending = false;
       }
     }
   };
