@@ -78,7 +78,10 @@ export const DEVICE_LOGIN_WEB_BASE_URL = "";
 export const SUPABASE_ANON_KEY = "";
 export const SUPABASE_FALLBACK_URL = "";
 export const SUPABASE_URL = "";
-export const TV_LOGIN_WEB_BASE_URL = "";`
+export const TV_LOGIN_WEB_BASE_URL = "";
+export const SIMKL_API_URL = "";
+export const SIMKL_APP_NAME = "";
+export const SIMKL_CLIENT_ID = "";`
                 : path.endsWith("tmdbSettingsStore.js")
                   ? "export const { TmdbSettingsStore, normalizeTmdbLanguageCode } = fixtures;"
                   : path.endsWith("pluginServiceClient.js")
