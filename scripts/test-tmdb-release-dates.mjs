@@ -74,3 +74,56 @@ test("TMDB air dates can correct an addon date without changing episode text or 
   assert.equal(seasonLookups, 1);
   assert.equal(withAddonDates.videos[0].released, "2017-10-02T23:00:00Z");
 });
+
+test("the season request keeps its air dates while Episodes is off", async () => {
+  const settings = {
+    enabled: true,
+    useEpisodes: false,
+    useReleaseDates: true,
+    useSeasonPosters: false
+  };
+  const season = {
+    poster_path: "/season1.jpg",
+    episodes: [{ episode_number: 1, air_date: "2017-10-03" }]
+  };
+  let requests = 0;
+  const fixtures = {
+    TMDB_API_KEY: "test-key",
+    TMDB_BASE_URL: "https://tmdb.test",
+    TmdbSettingsStore: { get: () => settings },
+    normalizeTmdbLanguageCode: (language) => language || "en",
+    toImageUrl: (path) => path || "",
+    fetchTmdbJson: async () => {
+      requests++;
+      return season;
+    },
+    mapWithConcurrency: (items, _limit, run) => Promise.all(items.map(run))
+  };
+  const source = await readFile(
+    new URL(
+      "../js/core/tmdb/tmdbMetadataServiceMethods-02-fetch-episode-enrichment.js",
+      import.meta.url
+    ),
+    "utf8"
+  );
+  const script = source
+    .replace(/^import \* as internals from [^;]+;/m, "const internals = fixtures;")
+    .replace(/^import (\{[^}]+\}) from [^;]+;/gm, "const $1 = fixtures;")
+    .replace("export function createTmdb", "function createTmdb")
+    .concat("\ncreateTmdbMetadataServiceMethods02;");
+  const service = vm.runInNewContext(script, { fixtures, console })();
+  const fetchSeason = () => service.fetchEpisodeEnrichment({ tmdbId: "7", seasonNumbers: [1] });
+
+  assert.equal((await fetchSeason()).get("1:1")?.airDate, "2017-10-03");
+  assert.equal(service.seasonPoster("7", 1), "");
+
+  // Season posters alone still need the request, but no episode map.
+  Object.assign(settings, { useReleaseDates: false, useSeasonPosters: true });
+  assert.equal((await fetchSeason()).size, 0);
+  assert.equal(service.seasonPoster("7", 1), "/season1.jpg");
+  assert.equal(requests, 2);
+
+  settings.useSeasonPosters = false;
+  await fetchSeason();
+  assert.equal(requests, 2);
+});
