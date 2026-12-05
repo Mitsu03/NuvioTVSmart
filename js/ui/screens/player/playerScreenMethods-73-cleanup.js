@@ -217,6 +217,7 @@ export function createPlayerScreenMethods73() {
           PlayerController.clearHdrDimPaintPending?.();
           PlayerController.stop();
         } catch (_) {}
+        this.clearHdrTransitionBlackout?.();
         try {
           if (this.container) {
             this.container.style.display = "none";
@@ -237,6 +238,8 @@ export function createPlayerScreenMethods73() {
         this.hdrAwaitingStreamStart = false;
         this.hdrAwaitingStreamStartToken = 0;
         this.hdrPresentationSignature = "";
+        this.hdrTransitionBlackoutPendingConfirmation = false;
+        this.hdrTransitionBlackoutUsedForSourceKey = "";
         if (typeof this.clearPlayerBackNavigationGuard === "function") {
           this.clearPlayerBackNavigationGuard();
         } else {
