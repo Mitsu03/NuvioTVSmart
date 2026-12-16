@@ -182,6 +182,8 @@ export function createPlayerScreenMethods46() {
       }
       const subtitleId = subtitle?.id || subtitle?.url || `subtitle-${subtitleIndex}`;
       const sourceUrl = String(subtitle?.url || "");
+      const season = this.params?.season == null ? null : Number(this.params.season);
+      const episode = this.params?.episode == null ? null : Number(this.params.episode);
 
       // ASS branch: fetch the raw body and render through ass.js when
       // detected. Native AVPlay subtitle handling cannot consume ASS text,
@@ -191,7 +193,9 @@ export function createPlayerScreenMethods46() {
         try {
           raw = await this.fetchSubtitleRawBody(sourceUrl, {
             languageHint: subtitle?.lang || subtitle?.language || subtitle?.languageCode,
-            subtitleHeaders: subtitle?.headers
+            subtitleHeaders: subtitle?.headers,
+            season,
+            episode
           });
         } catch (assFetchError) {
           if (!isCurrentSelection()) {
@@ -294,7 +298,9 @@ export function createPlayerScreenMethods46() {
         ? await this.resolveTizenAvPlaySubtitleUrl(subtitle?.url)
         : await this.resolveSubtitlePlaybackUrl(subtitle?.url, {
             languageHint: subtitle?.lang || subtitle?.language || subtitle?.languageCode,
-            subtitleHeaders: subtitle?.headers
+            subtitleHeaders: subtitle?.headers,
+            season,
+            episode
           });
       if (!subtitleUrl) {
         return false;
