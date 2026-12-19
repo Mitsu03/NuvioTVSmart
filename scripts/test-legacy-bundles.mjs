@@ -19,6 +19,8 @@ test("dist ships a modern and an ES5 application bundle", async () => {
   // Chromium 38 has no fetch; only the legacy bundle carries the polyfill.
   assert.match(legacy, /Network request failed/);
   assert.doesNotMatch(modern, /Network request failed/);
+  // The Player chunk is modern syntax; the ES5 bundle must carry the screen inline.
+  assert.doesNotMatch(legacy, /chunks\/player\.js/);
   // esbuild refuses to lower const/class/async to ES5; a successful transform
   // proves the legacy output contains no syntax the old engines cannot parse.
   await transform(legacy, { loader: "js", target: "es5" });
