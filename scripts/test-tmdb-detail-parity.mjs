@@ -81,7 +81,13 @@ export const SUPABASE_URL = "";
 export const TV_LOGIN_WEB_BASE_URL = "";
 export const SIMKL_API_URL = "";
 export const SIMKL_APP_NAME = "";
-export const SIMKL_CLIENT_ID = "";`
+export const SIMKL_CLIENT_ID = "";
+export const MDBLIST_API_BASE_URL = "";
+export const MDBLIST_CLIENT_ID = "";
+export const TRAKT_API_URL = "";
+export const TRAKT_CLIENT_ID = "";
+export const TRAKT_CLIENT_SECRET = "";
+export const TRAKT_REDIRECT_URI = "";`
                 : path.endsWith("tmdbSettingsStore.js")
                   ? "export const { TmdbSettingsStore, normalizeTmdbLanguageCode } = fixtures;"
                   : path.endsWith("pluginServiceClient.js")

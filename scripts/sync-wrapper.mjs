@@ -180,6 +180,7 @@ async function syncBuild(targetDir) {
   await mkdir(targetDir, { recursive: true });
   await Promise.all([
     syncFolder(targetDir, "assets"),
+    syncFolder(targetDir, "chunks"),
     syncFolder(targetDir, "css"),
     syncFolder(targetDir, "res")
   ]);
@@ -416,6 +417,7 @@ async function syncWebOsCompanionFiles(targetDir) {
   });
 
   const serviceDir = path.join(targetDir, "services", webOsServiceDirName);
+  await cp(path.join(rootDir, "services", "plugin-ca.pem"), path.join(serviceDir, "plugin-ca.pem"));
   const filesToRewrite = [
     path.join(serviceDir, "package.json"),
     path.join(serviceDir, "services.json"),
