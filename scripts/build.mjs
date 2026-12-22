@@ -1169,9 +1169,7 @@ function legacyPlayerRoutePlugin() {
   return {
     name: "nuvio-legacy-player-route",
     setup(build) {
-      build.onResolve({ filter: /\/playerRoute\.js$/ }, (args) => {
-        // esbuild reports the importer with the host's separators, so a
-        // Windows build would otherwise keep the chunked route in the ES5 bundle.
+      build.onResolve({ filter: /(?:^|[\\/])playerRoute\.js$/ }, (args) => {
         const importer = String(args.importer || "").replace(/\\/g, "/");
         if (!/\/js\/ui\/navigation\/router\.js$/.test(importer)) {
           return null;
