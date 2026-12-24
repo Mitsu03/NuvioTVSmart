@@ -168,7 +168,20 @@ function parse(b, start, track, format, rate) {
       last = pts + duration;
     }
   }
-  if (first === null) throw Error("no-audio");
+  if (first === null)
+    // Video after the selected audio ends is valid; leave this unit untouched.
+    return {
+      start,
+      b,
+      slots: [],
+      input: [],
+      inputPts: [],
+      first: null,
+      last: null,
+      sourceSamples: 0,
+      trackNumber: track,
+      format
+    };
   return {
     start,
     b,
@@ -185,7 +198,7 @@ function parse(b, start, track, format, rate) {
 // frameBytes: the AC3 frame size of the session. drop: frames the Cluster has
 // no room for are left out (FLAC, where only near-silence compresses that far).
 function project(ctx, frames, anchor, firstFrame, frameBytes, drop) {
-  const slotBytes = frameBytes + 3 + size(frameBytes + 4).length;
+  const slotBytes = frameBytes + 5 + size(frameBytes + 4).length;
   const out = ctx.b;
   const groups = new Map();
   for (const slot of ctx.slots) {

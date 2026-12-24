@@ -41,7 +41,7 @@ Each release carries the latest [Nuvio TV Installer](https://github.com/NuvioMed
 
 - [Samsung Tizen WGT](https://github.com/NuvioMedia/NuvioTVSmart/releases/latest) for manual installation
 - [LG webOS Homebrew repository](https://raw.githubusercontent.com/NuvioMedia/NuvioTVWebOS/main/webosbrew/apps.json)
-- [LG webOS IPK](https://github.com/NuvioMedia/NuvioTVSmart/releases/latest) for manual installation
+- [LG webOS IPK](https://github.com/NuvioMedia/NuvioTVSmart/releases/latest) for manual installation: `NuvioTV-webOS-<version>.ipk` for 4K/8K TVs, `NuvioTV-webOS-FullHD-<version>.ipk` for Full HD and HD TVs, where the other one fills only part of the screen
 
 ### Amazon Fire TV Stick · Vega OS
 
@@ -55,7 +55,7 @@ The app checks for newer stable GitHub releases at startup and in **Settings →
 
 Samsung Tizen, LG webOS and Vega OS builds include the in-app self-update flow. The app checks GitHub Releases in the background and shows a banner when a newer version is available. `Settings > About` exposes the shared controls: **Automatic update banner** (on by default), **Install updates automatically** (off by default, so updates stay manual unless enabled), **Notify after automatic updates** (shown when automatic installs are on) and **Check for updates**. With automatic installs off, the banner offers manual **Download** and **Install** actions with the release size and notes. Vega uses the same flow for the web interface; its native package still uses Nuvio TV Installer (see below).
 
-> **First manual update required:** builds up to 1.6.1 do not include the complete self-update flow, and Vega OS support starts with **Smart 1.7.0** and **Installer 2.1.0**. Universal Vega zoom and adaptive audio AutoSync arrive with **Smart 1.8.0** and **Installer 2.1.1**. Install a build with the updater **once manually** with Nuvio TV Installer or the release package for your TV. After that, compatible interface updates install directly on the TV. Use the Installer for native package changes and downgrades.
+> **First manual update required:** builds up to 1.6.1 do not include the complete self-update flow, and Vega OS support starts with **Smart 1.7.0** and **Installer 2.1.0**. Universal Vega zoom and adaptive audio AutoSync arrive with **Smart 1.8.0** and **Installer 2.1.1**. LG TVs that are not 4K get their own package with **Smart 1.8.1** and **Installer 2.1.2**. Install a build with the updater **once manually** with Nuvio TV Installer or the release package for your TV. After that, compatible interface updates install directly on the TV. Use the Installer for native package changes and downgrades.
 
 ### Vega updates
 
@@ -69,7 +69,7 @@ On Samsung Tizen, the updater reads the release WGT and its `update.json` manife
 
 ### webOS updates
 
-On LG webOS 5+, the app checks GitHub Releases and updates itself without Homebrew Channel or any other third-party app. The packaged companion service downloads the release IPK into the developer staging area, verifies its SHA-256 against the GitHub release digest, and installs it through LG's own `com.webos.appInstallService/dev/install` service via `luna-send-pub`. The app closes during the install and the detached updater reopens it when the new version is ready. Automatic installs wait until the app is idle, and the next launch shows the release notes when **Notify after automatic updates** is enabled. A Developer Mode or rooted setup is still required to install the app in the first place. Builds up to 1.6.1 do not contain the direct updater, so the one-time manual update to 1.6.2 is required; after that, later releases update directly on the TV.
+On LG webOS 5+, the app checks GitHub Releases and updates itself without Homebrew Channel or any other third-party app. The packaged companion service downloads the release IPK into the developer staging area, verifies its SHA-256 against the GitHub release digest, and installs it through LG's own `com.webos.appInstallService/dev/install` service via `luna-send-pub`. The app closes during the install and the detached updater reopens it when the new version is ready. Full HD and HD TVs get the release's Full HD package. Automatic installs wait until the app is idle, and the next launch shows the release notes when **Notify after automatic updates** is enabled. A Developer Mode or rooted setup is still required to install the app in the first place. Builds up to 1.6.1 do not contain the direct updater, so the one-time manual update to 1.6.2 is required; after that, later releases update directly on the TV.
 
 On webOS 3/4, where the companion service is unavailable, the app uses Homebrew Channel when it is present and otherwise keeps the manual installer prompt and the IPK from GitHub Releases. Updating once from an older build to a build with the direct updater still uses the previous Homebrew/manual route; later updates work directly on the TV.
 
@@ -84,6 +84,14 @@ git clone https://github.com/NuvioMedia/NuvioTVSmart.git NuvioTVSmart
 cd NuvioTVSmart
 npm install
 npm run build
+```
+
+Before a pull request, run what CI runs:
+
+```bash
+npm ci --prefix vega --ignore-scripts
+npm run lint
+npm test
 ```
 
 Build TV packages with:
