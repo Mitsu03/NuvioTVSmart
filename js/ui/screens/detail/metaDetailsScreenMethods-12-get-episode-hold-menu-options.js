@@ -4,7 +4,6 @@ import { membershipHasSavedItemForSource } from "../../../core/tracking/tracking
 import { formatRating } from "../../components/ratingDialog.js";
 import { SimklSyncService } from "../../../data/repository/simklSyncService.js";
 import { SimklAuthService } from "../../../data/repository/simklAuthService.js";
-/* eslint-disable no-unused-vars */
 import * as internals from "./metaDetailsScreenContext.js";
 import { seasonDisplayName } from "./seasonNavigation.js";
 import { LayoutPreferences } from "../../../data/local/layoutPreferences.js";
@@ -392,6 +391,7 @@ export function createMetaDetailsScreenMethods12() {
         })),
         panelClassName: "poster-list-picker-dialog-panel",
         actionsClassName: "poster-list-picker-actions",
+        endKeyFocusesLast: true,
         onDismiss: () => {
           this.detailHoldDialog = null;
           this.libraryListMenu = null;
