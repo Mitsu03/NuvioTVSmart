@@ -1,4 +1,5 @@
 import { customPosterForItem, posterFallbackAttributes } from "../../../core/poster/customPoster.js";
+import { contentTextDirection } from "../../../core/util/contentTextDirection.js";
 import * as internals from "./catalogSeeAllScreen.js";
 
 export function createCatalogSeeAllScreenMethods02() {
@@ -268,8 +269,8 @@ export function createCatalogSeeAllScreenMethods02() {
                 ${
                   this.layoutPrefs?.posterLabelsEnabled !== false
                     ? `
-                  <div class="seeall-card-title">${escapeHtml(item.name || "Untitled")}</div>
-                  <div class="seeall-card-year">${escapeHtml(extractReleaseYear(item))}</div>
+                  <div class="seeall-card-title" dir="${contentTextDirection(item.name)}">${escapeHtml(item.name || "Untitled")}</div>
+                  <div class="seeall-card-year" dir="ltr">${escapeHtml(extractReleaseYear(item))}</div>
                 `
                     : ""
                 }

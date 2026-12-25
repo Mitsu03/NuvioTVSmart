@@ -43,10 +43,27 @@ Each release carries the latest [Nuvio TV Installer](https://github.com/NuvioMed
 - [LG webOS Homebrew repository](https://raw.githubusercontent.com/NuvioMedia/NuvioTVWebOS/main/webosbrew/apps.json)
 - [LG webOS IPK](https://github.com/NuvioMedia/NuvioTVSmart/releases/latest) for manual installation: `NuvioTV-webOS-<version>.ipk` for 4K/8K TVs, `NuvioTV-webOS-FullHD-<version>.ipk` for Full HD and HD TVs, where the other one fills only part of the screen
 
+Nuvio TV is not in the TV app stores, and the TV browser cannot install it. Install it from a computer or phone on the same network as the TV.
+
+### Samsung Tizen
+
+1. On the TV, open **Apps** and press `12345` on the remote.
+2. Turn on **Developer Mode** and enter the IP address of your computer or phone as **Host PC IP**.
+3. Restart the TV.
+4. Open Nuvio TV Installer, choose the Samsung TV, enter its IP address or find it with the magnifier, then press **Install / Update**.
+
+### LG webOS
+
+1. On the TV, install the **Developer Mode** app from the LG store and sign in with an LG developer account.
+2. Turn on **Developer Mode** and **Key Server**, and note the passphrase.
+3. Open Nuvio TV Installer, choose **LG TV**, enter the TV's IP address and the passphrase, then press **Install / Update**.
+
+The [Installer guide](https://github.com/NuvioMedia/NuvioTVSmart-Installer#use-it) covers errors, certificates and updates.
+
 ### Amazon Fire TV Stick · Vega OS
 
-1. Update to Vega OS 2.0. Follow Amazon's [Developer Mode setup](https://developer.amazon.com/docs/vega/2.0/developer-mode) and [TCP/IP instructions](https://developer.amazon.com/docs/vega/0.22/vda-over-tcpip). Note the Stick's IP address before switching Connection Mode to TCP/IP on port 5555.
-2. On the same trusted network, open Nuvio TV Installer on Windows, macOS, Linux, Android, iPhone or iPad. Select **Vega OS**, enter the IP and choose a GitHub version or a local ARMv7 `.vpkg`. Choose **Install**, then **Launch**. If the release has no Vega package, use a local build. Discovery checks VDA on local SSDP devices (desktop and Android) or the local subnet (iOS). Enter the IP manually if the Stick is missing. **Logs** exports the last 128 KiB of available Nuvio logs using Amazon loggingctl. Review the file before sharing it.
+1. Update to Vega OS 2.0. On the same trusted network, open Nuvio TV Installer 2.2.0 or later on Windows, macOS, Linux, Android, iPhone or iPad. Select **Vega OS** and choose a GitHub version or a local ARMv7 `.vpkg`. The IP address is optional.
+2. Choose **Install**. If the Stick is ready, the installation starts at once. If Developer Mode is off, a guided setup turns it on during the installation, without the Vega SDK: sign in with a free [Amazon developer account](https://developer.amazon.com/dashboard), type the code shown by the TV and set Connection Mode to TCP/IP. The Installer finds the Stick, installs Nuvio TV and opens it. **Logs** exports the last 128 KiB of available Nuvio logs. Review the file before sharing it.
 3. For updates, install the newer package over the existing app. Uninstalling first can erase local data. Disable network debugging after use. Never forward port 5555 to the internet.
 
 The app checks for newer stable GitHub releases at startup and in **Settings → About**. It prompts only when the matching ARMv7 package is available. Sideloaded builds use the Installer for installation and for native package updates; web-interface updates install on the TV itself as described below. An external scheduler can run the [Installer CLI](https://github.com/NuvioMedia/NuvioTVSmart-Installer) while VDA is reachable. See [Vega build and test notes](vega/README.md) for limitations and [Vega update notes](docs/vega-updates.md) for the update design and sources.
@@ -55,11 +72,11 @@ The app checks for newer stable GitHub releases at startup and in **Settings →
 
 Samsung Tizen, LG webOS and Vega OS builds include the in-app self-update flow. The app checks GitHub Releases in the background and shows a banner when a newer version is available. `Settings > About` exposes the shared controls: **Automatic update banner** (on by default), **Install updates automatically** (off by default, so updates stay manual unless enabled), **Notify after automatic updates** (shown when automatic installs are on) and **Check for updates**. With automatic installs off, the banner offers manual **Download** and **Install** actions with the release size and notes. Vega uses the same flow for the web interface; its native package still uses Nuvio TV Installer (see below).
 
-> **First manual update required:** builds up to 1.6.1 do not include the complete self-update flow, and Vega OS support starts with **Smart 1.7.0** and **Installer 2.1.0**. Universal Vega zoom and adaptive audio AutoSync arrive with **Smart 1.8.0** and **Installer 2.1.1**. LG TVs that are not 4K get their own package with **Smart 1.8.1** and **Installer 2.1.2**. Install a build with the updater **once manually** with Nuvio TV Installer or the release package for your TV. After that, compatible interface updates install directly on the TV. Use the Installer for native package changes and downgrades.
+> **First manual update required:** builds up to 1.6.1 do not include the complete self-update flow, and Vega OS support starts with **Smart 1.7.0** and **Installer 2.1.0**. Universal Vega zoom and adaptive audio AutoSync arrive with **Smart 1.8.0** and **Installer 2.1.1**. LG TVs that are not 4K get their own package with **Smart 1.8.1** and **Installer 2.1.2**. Guided Developer Mode setup for Vega OS arrives with **Installer 2.2.0**. Install a build with the updater **once manually** with Nuvio TV Installer or the release package for your TV. After that, compatible interface updates install directly on the TV. Use the Installer for native package changes and downgrades.
 
 ### Vega updates
 
-For the first installation, select **Vega OS** in Installer 2.1.0 or later. Choose the GitHub release or its ARMv7 `.vpkg`. Leave the UI ZIP to the app. Installing a lower native version than the previous package or active interface pauses automatic updates. To resume, enable **Install updates automatically** in **Settings → About**.
+For the first installation, select **Vega OS** in Installer 2.2.0 or later. Choose the GitHub release or its ARMv7 `.vpkg`; the Installer guides you if Developer Mode is off. Leave the UI ZIP to the app. Installing a lower native version than the previous package or active interface pauses automatic updates. To resume, enable **Install updates automatically** in **Settings → About**.
 
 On Vega OS 2.0 the native shell (`.vpkg`) cannot replace itself. Each release publishes the ARMv7 package together with a shell-matched web-interface archive (`NuvioTV-Vega-UI-<version>-<shell>.zip`) containing the app bundle, player chunk, CSS and translations. The in-app updater verifies the archive SHA-256 against the GitHub release digest, checks its manifest against the installed shell, stores it in IndexedDB and activates it on the next launch. A failed launch rolls back to the previous web interface or to the package's bundled UI. Updates that change native code, packaged assets or the loader get a new shell hash and are not offered as web updates: download and install those with Nuvio TV Installer (or from Amazon Appstore where available).
 
