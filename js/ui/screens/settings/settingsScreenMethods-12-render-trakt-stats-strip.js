@@ -6,6 +6,7 @@ import {
   setAutoInstallNoticeEnabled,
   setUpdateBannerEnabled
 } from "../../../core/update/updateController.js";
+import { APP_UPDATE_OFFERS_ENABLED, updateOffersOffRow } from "../../../core/update/updateOffers.js";
 import { renderWatchPartySection } from "./settingsWatchPartySection.js";
 import * as internals from "./settingsScreenContext.js";
 
@@ -74,7 +75,7 @@ export function createSettingsScreenMethods12() {
         `;
     },
     renderAboutSection(model = this.model) {
-      const updateControlsActive = Platform.isTizen() || isUpdateControllerActive();
+      const updateControlsActive = APP_UPDATE_OFFERS_ENABLED && (Platform.isTizen() || isUpdateControllerActive());
       this.actionMap.set("about:privacy", () => {
         window.open?.(PRIVACY_URL, "_blank");
       });
@@ -173,7 +174,8 @@ export function createSettingsScreenMethods12() {
                 title: t("about_check_updates", {}, "Check for updates"),
                 subtitle: updateControlsActive
                   ? t("about_check_updates_subtitle", {}, "Download latest release")
-                  : this.aboutUpdateStatus || t("about_check_updates_subtitle", {}, "Check the latest release for manual installation")
+                  : this.aboutUpdateStatus || t("about_check_updates_subtitle", {}, "Check the latest release for manual installation"),
+                ...updateOffersOffRow(t)
               })}
               ${this.renderActionRow({
                 focusKey: "about:privacy",

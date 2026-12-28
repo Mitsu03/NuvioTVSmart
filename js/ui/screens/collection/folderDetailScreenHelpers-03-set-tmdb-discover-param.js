@@ -63,7 +63,6 @@ export function mapTmdbListItem(item = {}, mediaType = "movie") {
       type,
       name: title,
       poster: firstNonEmpty(posterUrl, backdropUrl, buildPlaceholderPosterDataUrl()),
-      landscapePoster: backdropUrl,
       background: backdropUrl,
       description: firstNonEmpty(item.overview, item.description),
       releaseInfo: String(item.release_date || item.first_air_date || "").slice(0, 4),
@@ -75,39 +74,6 @@ export function mapTmdbListItem(item = {}, mediaType = "movie") {
       tmdbId: String(item.id)
     },
     type
-  );
-}
-
-export function hasTmdbItemId(item = {}) {
-  const rawId = firstNonEmpty(item.tmdbId, item.id);
-  const normalized = rawId.replace(/^tmdb:/i, "").trim();
-  return /^\d+$/.test(normalized) || /^tt\d+$/i.test(normalized);
-}
-
-export function buildEnrichedTmdbItem(baseItem = {}, enriched = {}, settings = {}) {
-  const useArtwork = settings.useArtwork !== false;
-  const useBasicInfo = settings.useBasicInfo !== false;
-  return normalizeItem(
-    {
-      ...baseItem,
-      name: useBasicInfo ? firstNonEmpty(enriched.localizedTitle, baseItem.name) : baseItem.name,
-      description: useBasicInfo ? firstNonEmpty(enriched.description, baseItem.description) : baseItem.description,
-      background: useArtwork ? firstNonEmpty(enriched.backdrop, baseItem.background) : baseItem.background,
-      backdrop: useArtwork ? firstNonEmpty(enriched.backdrop, baseItem.backdrop) : baseItem.backdrop,
-      landscapePoster: useArtwork ? firstNonEmpty(enriched.backdrop, baseItem.landscapePoster) : baseItem.landscapePoster,
-      poster: useArtwork ? firstNonEmpty(enriched.poster, baseItem.poster) : baseItem.poster,
-      logo: useArtwork ? enriched.logo : baseItem.logo,
-      genres: useBasicInfo && Array.isArray(enriched.genres) && enriched.genres.length ? enriched.genres : baseItem.genres,
-      releaseInfo: useBasicInfo ? firstNonEmpty(enriched.releaseInfo, baseItem.releaseInfo) : baseItem.releaseInfo,
-      released: useBasicInfo ? firstNonEmpty(enriched.released, baseItem.released) : baseItem.released,
-      releaseDate: useBasicInfo ? firstNonEmpty(enriched.released, baseItem.releaseDate) : baseItem.releaseDate,
-      runtime: useBasicInfo ? firstNonEmpty(enriched.runtime, baseItem.runtime) : baseItem.runtime,
-      rating: useBasicInfo ? (enriched.rating ?? baseItem.rating) : baseItem.rating,
-      imdbRating: useBasicInfo ? (enriched.rating ?? baseItem.imdbRating) : baseItem.imdbRating,
-      language: useBasicInfo ? firstNonEmpty(enriched.language, baseItem.language) : baseItem.language,
-      country: useBasicInfo ? firstNonEmpty(enriched.country, baseItem.country) : baseItem.country
-    },
-    baseItem.type || baseItem.apiType || "movie"
   );
 }
 

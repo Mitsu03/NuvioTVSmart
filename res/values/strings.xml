@@ -335,6 +335,8 @@
     <string name="about_version">Version %1$s</string>
         <string name="about_check_updates">Check for updates</string>
         <string name="about_check_updates_subtitle">Download latest release</string>
+    <string name="about_updates_off_title">App updates are off</string>
+    <string name="about_updates_off_subtitle">This is a custom build. Install new versions manually.</string>
     <string name="about_privacy_policy">Privacy Policy</string>
     <string name="about_privacy_policy_subtitle">View our privacy policy</string>
     <string name="about_supporters_contributors">Support Nuvio</string>

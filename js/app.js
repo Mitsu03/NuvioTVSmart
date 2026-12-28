@@ -60,6 +60,7 @@ import { I18n } from "./i18n/index.js";
 import { setPhysicalArrowsProvider } from "./i18n/layoutDirection.js";
 import { SubtitleFontStore } from "./core/player/subtitleFonts.js";
 import { getLatestAppUpdateWithRetry } from "./core/update/appUpdateService.js";
+import { APP_UPDATE_OFFERS_ENABLED } from "./core/update/updateOffers.js";
 import { shouldShowUpdate } from "./core/update/updateBannerPolicy.js";
 import { showAppUpdatePrompt } from "./ui/components/appUpdatePrompt.js";
 import { autoUpdate } from "./core/update/tizenSelfUpdate.js";
@@ -201,7 +202,7 @@ async function waitForInitialRoute(timeoutMs = UPDATE_ROUTE_WAIT_TIMEOUT_MS) {
 }
 
 async function checkForAppUpdateOnStartup() {
-  if (updateCheckStarted) {
+  if (!APP_UPDATE_OFFERS_ENABLED || updateCheckStarted) {
     return;
   }
   updateCheckStarted = true;

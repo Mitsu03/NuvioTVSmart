@@ -312,6 +312,8 @@
     <string name="about_version">Versão %1$s</string>
         <string name="about_check_updates">Procurar atualizações</string>
         <string name="about_check_updates_subtitle">Transferir a versão mais recente</string>
+    <string name="about_updates_off_title">As atualizações da app estão desativadas</string>
+    <string name="about_updates_off_subtitle">Esta é uma versão personalizada. Instala as novas versões manualmente.</string>
     <string name="about_privacy_policy">Política de Privacidade</string>
     <string name="about_privacy_policy_subtitle">Ver a nossa política de privacidade</string>
     <string name="about_supporters_contributors">Apoiar o Nuvio</string>
