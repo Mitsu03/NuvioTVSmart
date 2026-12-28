@@ -783,6 +783,30 @@ test("5b. Tizen AVPlay post-validation stall waits longer while the native sessi
     fakeTimers.runAll();
     await new Promise((resolve) => setImmediate(resolve));
     assert.equal(recoverCalls, 1);
+
+    // A live channel leaves its window during the grace time (#2340).
+    recoverCalls = 0;
+    avplayState = "PLAYING";
+    internals.PlayerController.isLivePlaybackItemType = () => true;
+    makeScreen().schedulePlaybackStallGuard();
+    fakeTimers.runAll();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(recoverCalls, 1, "no grace window on a live channel");
+
+    // The clock moved a little after "waiting" and then stopped for good.
+    for (const [idleMs, expected] of [
+      [15000, 1],
+      [200, 0]
+    ]) {
+      recoverCalls = 0;
+      makeScreen({
+        bufferingActive: false,
+        lastPlaybackProgressAt: Date.now() - idleMs
+      }).schedulePlaybackStallGuard();
+      fakeTimers.runAll();
+      await new Promise((resolve) => setImmediate(resolve));
+      assert.equal(recoverCalls, expected, `last progress ${idleMs} ms ago`);
+    }
   } finally {
     console.warn = prevWarn;
   }
@@ -884,6 +908,16 @@ test("5b2. Tizen AVPlay direct playback stuck in a rebuffer loop switches to the
       "proxy route is not retried again"
     );
     assert.equal(playCalls.length, 1);
+
+    // A converted file already comes from the local service (#2103).
+    controller.isPlayingTizenConvertedAudio = () => true;
+    const convertedScreen = makeScreen();
+    for (let stall = 0; stall < 4; stall += 1) {
+      convertedScreen.onWaiting();
+      convertedScreen.bufferingActive = false;
+    }
+    assert.equal(playCalls.length, 1, "rebuffers of a converted file do not reopen the source");
+    delete controller.isPlayingTizenConvertedAudio;
 
     // Stalls outside the loop window do not accumulate toward the proxy fallback.
     const isolatedScreen = makeScreen();

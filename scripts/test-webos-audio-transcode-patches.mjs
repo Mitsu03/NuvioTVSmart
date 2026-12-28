@@ -9,7 +9,11 @@ import vm from "node:vm";
 const require = createRequire(import.meta.url);
 const Module = require("node:module");
 const patches = require("../services/webos/src/audioTranscodePatches.js");
-const { planPrepare } = require("../services/webos/src/audioTranscodeUnits.js");
+const {
+  createUnits,
+  createReadAhead,
+  planPrepare
+} = require("../services/webos/src/audioTranscodeUnits.js");
 const { matroska } = require("../services/webos/src/bitmapSubtitles.js");
 
 test("audio conversion playback generations reuse one keep-alive connection", async () => {
@@ -66,7 +70,9 @@ test("audio conversion playback generations reuse one keep-alive connection", as
     },
     "./audioTranscodeUnits": {
       createUnits: () => ({ at: async () => unit }),
-      planPrepare: async () => []
+      createReadAhead,
+      planPrepare: () => null,
+      withRetry: (ctx, request) => request()
     },
     "./audioTranscodePatches": {
       compact: (ctx, out) => ({ prepared: true, length: out.length, bytes: out.length }),
@@ -188,6 +194,27 @@ test("compact prepared units only keep rewritten audio slots", () => {
   assert.deepEqual(partial.subarray(650), Buffer.alloc(550, 0x55));
 });
 
+test("compact prepared units do not store the zero padding of a slot", () => {
+  const out = Buffer.alloc(1200, 0x55);
+  out.fill(0, 100, 900);
+  out.fill(0x77, 100, 180);
+  const entry = patches.compact({ slots: [{ e: { start: 100, declaredDataEnd: 900 } }] }, out);
+  assert.equal(entry.pool.length, 80);
+  for (const [from, to] of [
+    [0, 1200],
+    [150, 170],
+    [150, 300],
+    [180, 900],
+    [400, 1000]
+  ]) {
+    const source = Buffer.alloc(1200, 0x55);
+    patches.apply(entry, source, from, to);
+    const expected = Buffer.alloc(1200, 0x55);
+    out.copy(expected, from, from, to);
+    assert.deepEqual(source, expected, `${from}-${to}`);
+  }
+});
+
 function ordinaryUnits() {
   const cues = [
     { timeMs: 0, start: 10 },
@@ -200,8 +227,7 @@ function ordinaryUnits() {
     end: cues[i + 1] ? cues[i + 1].start : 4010,
     timeMs: cue.timeMs
   }));
-  const at = async (pos) => units.find((u) => pos >= u.start && pos < u.end) || null;
-  return { cues, units, at, cuesOffset: 4010 };
+  return { cues, units };
 }
 
 test("eviction skips pinned and not yet served prepared units", () => {
@@ -213,16 +239,21 @@ test("eviction skips pinned and not yet served prepared units", () => {
   assert.equal(patches.evictable(full, 1, new Set(), 0), true);
 });
 
-test("prepare keeps the cue at/before the target and the next cue interval", async () => {
-  const { cues, at, cuesOffset } = ordinaryUnits();
-  const list = await planPrepare(cues, cuesOffset, { at }, 15000, {}, 15000, 60000);
+function planned(cues, units, ...times) {
+  const { start, untilMs } = planPrepare(cues, ...times);
+  return units.filter((u) => u.start === start || (u.start > start && u.timeMs < untilMs));
+}
+
+test("prepare keeps the cue at/before the target and the next cue interval", () => {
+  const { cues, units } = ordinaryUnits();
+  const list = planned(cues, units, 15000, 15000, 60000);
   assert.deepEqual(
     list.map((u) => u.timeMs),
     [10000, 20000]
   );
 });
 
-test("prepare collects every split unit of an oversized cue interval", async () => {
+test("prepare collects every split unit of an oversized cue interval", () => {
   const cues = [
     { timeMs: 0, start: 10 },
     { timeMs: 10000, start: 1000 },
@@ -236,15 +267,14 @@ test("prepare collects every split unit of an oversized cue interval", async () 
     { start: 1400, end: 2000, timeMs: 15000 },
     { start: 2000, end: 2400, timeMs: 20000 }
   ];
-  const at = async (pos) => units.find((u) => pos >= u.start && pos < u.end) || null;
-  const list = await planPrepare(cues, 2400, { at }, 5000, {}, 15000, 60000);
+  const list = planned(cues, units, 5000, 15000, 60000);
   assert.deepEqual(
     list.map((u) => u.start),
     [10, 400, 700, 1000, 1400]
   );
 });
 
-test("prepare read-ahead stops at the bounded window and the cue end", async () => {
+test("prepare read-ahead stops at the bounded window and the cue end", () => {
   const cues = Array.from({ length: 8 }, (_, i) => ({
     timeMs: i * 1000,
     start: 10 + i * 100
@@ -254,9 +284,68 @@ test("prepare read-ahead stops at the bounded window and the cue end", async () 
     end: cues[i + 1] ? cues[i + 1].start : 810,
     timeMs: cue.timeMs
   }));
-  const at = async (pos) => units.find((u) => pos >= u.start && pos < u.end) || null;
-  const list = await planPrepare(cues, 810, { at }, 2000, {}, 3000, 60000);
+  const list = planned(cues, units, 2000, 3000, 60000);
   assert.equal(list[list.length - 1].timeMs, 4000);
+});
+
+test("single-Cluster units are read in order from a few large requests", async () => {
+  const cluster = 1700000;
+  const count = 24;
+  const total = cluster * count;
+  const file = Buffer.alloc(total, 7);
+  for (let i = 0; i < count; i++) {
+    const o = i * cluster;
+    file.writeUInt32BE(0x1f43b675, o);
+    file.writeUInt32BE(0x10000000 + cluster - 8, o + 4);
+    file.set([0xe7, 0x82, i >> 8, i, 0xec, 0x10 | ((cluster - 18) >> 24)], o + 8);
+    file.writeUIntBE(cluster - 18, o + 14, 3);
+    file.writeUInt32BE(i, o + cluster - 4);
+  }
+  const requests = [];
+  const fetchRange = async (start, end) => {
+    requests.push([start, end]);
+    return { buffer: file.subarray(start, end + 1) };
+  };
+  const units = createUnits([{ timeMs: 0, start: 0 }], total, fetchRange);
+  const reader = createReadAhead(fetchRange, total);
+  let unit = await units.at(0, {});
+  for (let i = 0; i < count; i++) {
+    assert.deepEqual([unit.start, unit.end, unit.timeMs], [i * cluster, (i + 1) * cluster, i]);
+    const next = await units.at(unit.end, {}, reader.peek);
+    const bytes = await reader.read(unit.start, unit.end - 1);
+    assert.ok(bytes.equals(file.subarray(unit.start, unit.end)), `unit ${i}`);
+    unit = next;
+  }
+  assert.equal(unit, null);
+  assert.ok(requests.length < count, `${requests.length} requests for ${count} units`);
+  // Data that was already dropped is still readable.
+  assert.ok((await reader.read(0, 99)).equals(file.subarray(0, 100)));
+});
+
+test("read-ahead keeps every socket busy while finished blocks wait their turn", async () => {
+  const pending = [];
+  const reader = createReadAhead((start, end) => {
+    const size = end - start + 1;
+    return new Promise((resolve) => pending.push(() => resolve({ buffer: Buffer.alloc(size) })));
+  }, 1e9);
+  const read = reader.read(0, 99);
+  pending.shift()();
+  await read;
+  // Three more blocks are ready but not used yet: four requests still run.
+  assert.ok(pending.length - 3 >= 4, `${pending.length} requests ahead`);
+});
+
+test("read-ahead covers whole cue intervals above one block, not small ones", async () => {
+  const reader = createReadAhead(
+    async (start, end) => ({ buffer: Buffer.alloc(end - start + 1) }),
+    1e9
+  );
+  const small = { start: 0, end: 3e6 };
+  assert.equal(reader.covers(small), false);
+  assert.equal(reader.covers({ start: 0, end: 6e6 }), true);
+  assert.equal(reader.covers({ ...small, split: true }), true);
+  await reader.read(0, 6e6 - 1);
+  assert.equal(reader.covers(small), true);
 });
 
 function makeResponse() {
@@ -277,14 +366,19 @@ function makeResponse() {
   return res;
 }
 
-function preparedDtsFixture({ ahead = 60, format = "dts" } = {}) {
+function preparedDtsFixture({
+  ahead = 60,
+  format = "dts",
+  requestRange = async () => ({ buffer: Buffer.from([1, 2, 3, 4]) })
+} = {}) {
   const file = new URL("../services/webos/src/audioTranscode.js", import.meta.url);
   const localRequire = createRequire(file);
   const module = { exports: {} };
   const sandbox = {
     module,
     Buffer,
-    setTimeout,
+    // Retry delays are not worth waiting for in a test.
+    setTimeout: (run, ms) => setTimeout(run, Math.min(ms, 250)),
     ahead,
     format,
     __dirname: ".",
@@ -295,7 +389,7 @@ function preparedDtsFixture({ ahead = 60, format = "dts" } = {}) {
             createRangeRequestContext() {
               return { cancelled: false, requests: new Set() };
             },
-            requestRange: async () => ({ buffer: Buffer.from([1, 2, 3, 4]) }),
+            requestRange,
             cancelRequestContext(ctx) {
               ctx.cancelled = true;
             }
@@ -356,6 +450,37 @@ function preparedDtsFixture({ ahead = 60, format = "dts" } = {}) {
 
 const turn = () => new Promise((resolve) => setImmediate(resolve));
 
+test("a temporary source error is retried, a permanent one is not", async () => {
+  const failWith = (statusCode, times) => {
+    let calls = 0;
+    const requestRange = async () => {
+      if (calls++ < times)
+        throw Object.assign(new Error("HTTP " + statusCode), { details: { statusCode } });
+      return { buffer: Buffer.from([1, 2, 3, 4]) };
+    };
+    return { requestRange, calls: () => calls };
+  };
+  const read = async (source) => {
+    const f = preparedDtsFixture({ requestRange: source.requestRange });
+    try {
+      const { res, done } = f.get("media.mkv", "bytes=4-7");
+      await done;
+      return { body: Buffer.concat(res.chunks), error: f.s.error };
+    } finally {
+      await f.stop();
+    }
+  };
+  const busy = failWith(500, 2);
+  assert.deepEqual(await read(busy), { body: Buffer.from([1, 2, 3, 4]), error: null });
+  assert.equal(busy.calls(), 3);
+  const down = failWith(503, Infinity);
+  assert.equal((await read(down)).error, "HTTP 503");
+  assert.equal(down.calls(), 4, "a source that stays down still fails");
+  const gone = failWith(404, Infinity);
+  assert.equal((await read(gone)).error, "HTTP 404");
+  assert.equal(gone.calls(), 1);
+});
+
 test("an AVPlay Range can receive the first unprepared DTS unit before release", async () => {
   const f = preparedDtsFixture();
   const worker = f.get("input?g=1");
@@ -381,6 +506,48 @@ test("an AVPlay Range can receive the first unprepared DTS unit before release",
     assert.ok(f.s.seekHold && f.s.pinned.has(0));
     assert.equal(f.s.seekReaders, 0);
     assert.equal(retry.res.listenerCount("close"), 1);
+  } finally {
+    await f.stop();
+  }
+});
+
+test("a unit read early waits for room instead of failing the conversion", async () => {
+  const f = preparedDtsFixture();
+  try {
+    f.s.seekHold = false;
+    f.s.raw.length = 0;
+    f.s.wanted = 104;
+    f.s.nextInput = 2;
+    f.s.units.set(2, { start: 8, end: 12, timeMs: 64 });
+    f.s.contexts.get(1).bytes = 24 * 1024 * 1024;
+    const worker = f.get("input?g=1");
+    await turn();
+    assert.equal(f.s.error, null);
+    assert.equal(worker.res.status, undefined);
+  } finally {
+    await f.stop();
+  }
+});
+
+test("a Range that catches up with the seek being prepared gets the converted unit", async () => {
+  const f = preparedDtsFixture();
+  try {
+    f.s.compact = true;
+    f.s.contexts.set(
+      1,
+      Promise.resolve({
+        clockReady: true,
+        last: 104 * 32,
+        slots: [{ e: { start: 0, declaredDataEnd: 2 } }]
+      })
+    );
+    const read = f.get("media.mkv", "bytes=4-11");
+    await turn();
+    f.supplyFrames();
+    await read.done;
+    assert.equal(f.s.error, null);
+    // Source bytes with the converted audio slot (5, 6) written over them.
+    assert.deepEqual(Buffer.concat(read.res.chunks), Buffer.from([1, 2, 3, 4, 5, 6, 3, 4]));
   } finally {
     await f.stop();
   }
