@@ -1,4 +1,5 @@
 import { hasVegaPackage, isRemoteAppVersionNewer } from "../../js/core/update/appUpdateService.js";
+import { APP_UPDATE_OFFERS_ENABLED } from "../../js/core/update/updateOffers.js";
 import { packageFor, slot, verifiedArchive } from "./store.js";
 
 const { shell, version } = window.__NUVIO_VEGA_BUILD__;
@@ -24,7 +25,7 @@ try {
       isRemoteAppVersionNewer(previous.active?.tag, version);
     save({ shell, version, auto: previous.auto === true && !downgrade });
   }
-  available = Boolean(window.indexedDB && window.crypto?.subtle);
+  available = Boolean(APP_UPDATE_OFFERS_ENABLED && window.indexedDB && window.crypto?.subtle);
 } catch {
   /* Start from the VPKG when persistent storage is disabled. */
 }

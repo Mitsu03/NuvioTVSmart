@@ -1,4 +1,5 @@
 import { withRequestTimeout } from "../network/requestTimeout.js";
+import { APP_UPDATE_OFFERS_ENABLED } from "./updateOffers.js";
 
 const LATEST_RELEASE_URL = "https://api.github.com/repos/NuvioMedia/NuvioTVSmart/releases/latest";
 const DEFAULT_TIMEOUT_MS = 8000;
@@ -158,6 +159,8 @@ export async function getLatestAppUpdate({
   fetchImpl = globalThis.fetch,
   timeoutMs = DEFAULT_TIMEOUT_MS
 } = {}) {
+  // Only tests inject a fetch, to keep covering the release parsing.
+  if (!APP_UPDATE_OFFERS_ENABLED && fetchImpl === globalThis.fetch) return null;
   if (typeof fetchImpl !== "function") {
     throw new Error("Fetch is unavailable");
   }

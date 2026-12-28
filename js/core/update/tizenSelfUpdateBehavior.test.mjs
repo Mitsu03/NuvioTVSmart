@@ -470,7 +470,8 @@ test("stage rejects downgrades so only the installer can install them", async (t
   );
 });
 
-test("scheduled checks still install automatically when the update banner is off", async (t) => {
+// Upstream expects one request here; the fork turns update offers off (updateOffers.js).
+test("scheduled checks never contact GitHub, even with automatic installs on", async (t) => {
   const previousPlatform = Platform.current;
   const previousLoader = globalThis.NuvioUpdateLoader;
   const previousTizen = globalThis.tizen;
@@ -591,5 +592,5 @@ test("scheduled checks still install automatically when the update banner is off
   for (let attempt = 0; attempt < 50 && fetchCalls === 0; attempt += 1) {
     await new Promise((resolve) => realSetTimeout(resolve, 5));
   }
-  assert.equal(fetchCalls, 1);
+  assert.equal(fetchCalls, 0);
 });

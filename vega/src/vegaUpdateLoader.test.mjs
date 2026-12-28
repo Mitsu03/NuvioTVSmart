@@ -1,19 +1,34 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import JSZip from "jszip";
 
 const SHELL = "0123456789abcdef0123456789abcdef";
 const TAG = "1.6.6";
 
-const { outputFiles } = await build({
-  entryPoints: [new URL("../update/bootstrap.js", import.meta.url).pathname],
-  bundle: true,
-  write: false,
-  format: "iife",
-  platform: "browser"
-});
-const loaderCode = outputFiles[0].text;
+async function buildLoader(plugins) {
+  const { outputFiles } = await build({
+    entryPoints: [fileURLToPath(new URL("../update/bootstrap.js", import.meta.url))],
+    bundle: true,
+    write: false,
+    format: "iife",
+    platform: "browser",
+    plugins
+  });
+  return outputFiles[0].text;
+}
+// The fork ships with updateOffers.js off; these tests still cover the loader.
+const loaderCode = await buildLoader([
+  {
+    name: "enable-update-offers",
+    setup: (esbuild) =>
+      esbuild.onLoad({ filter: /updateOffers\.js$/ }, () => ({
+        contents: "export const APP_UPDATE_OFFERS_ENABLED = true;"
+      }))
+  }
+]);
+const shippedLoaderCode = await buildLoader([]);
 
 const files = {
   "app.bundle.js": "window.entry = 'main 1.6.6';",
@@ -137,7 +152,8 @@ function createWorld({
   fetchImpl = async () => {
     throw Error("offline");
   },
-  buildMeta = { shell: SHELL, version: "1.6.5" }
+  buildMeta = { shell: SHELL, version: "1.6.5" },
+  code = loaderCode
 } = {}) {
   const calls = [];
   const reloads = [];
@@ -199,7 +215,7 @@ function createWorld({
     "clearTimeout",
     "AbortSignal",
     "Event",
-    loaderCode
+    code
   );
   run(
     window,
@@ -479,4 +495,39 @@ test("native replacement pauses automatic updates only on a downgrade", async ()
     assert.equal(world.window.__NUVIO_VEGA_UPDATE__.enabled(), enabled);
     assert.deepEqual(storage._read(), { shell: SHELL, version: "1.6.5", auto: enabled });
   }
+});
+
+test("the shipped loader ignores downloaded official packages and never fetches one", async () => {
+  const pkg = await makePackage();
+  const entry = {
+    slot: 0,
+    asset: { tag: TAG, url: pkg.url, size: pkg.buffer.byteLength, digest: pkg.asset.digest },
+    tag: TAG,
+    title: "Nuvio 1.6.6",
+    notes: "",
+    auto: true
+  };
+  const requests = [];
+  const world = createWorld({
+    code: shippedLoaderCode,
+    storage: createStorage({
+      shell: SHELL,
+      version: "1.6.5",
+      auto: true,
+      active: entry,
+      pending: entry
+    }),
+    stores: new Map([["nuvio-vega-ui", new Map([[0, pkg.buffer]])]]),
+    fetchImpl: async (url) => {
+      requests.push(url);
+      return { ok: true, status: 200, json: async () => pkg.release };
+    }
+  });
+  await waitFor(() => world.calls.length > 0, "bundled startup");
+  assert.deepEqual(world.calls, [["bundled", false]]);
+  const api = world.window.__NUVIO_VEGA_UPDATE__;
+  assert.equal(api.available, false);
+  await api.stage({ tag: TAG, vegaPackage: pkg.asset }, { automatic: true });
+  await api.stage({ tag: TAG, vegaPackage: pkg.asset }, { automatic: false });
+  assert.deepEqual(requests, []);
 });
